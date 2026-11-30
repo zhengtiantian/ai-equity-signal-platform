@@ -124,7 +124,7 @@ services:
 
   quant_ui:
     # Global markets: at most 4 cards per row, names on one line (2026-11-30); on top of the Institutions column + Smart Money tab
-    image: xiz001/quant_ui:globalgrid-20261130
+    image: xiz001/quant_ui:bc4074a
     container_name: quant_ui
     restart: always
     logging: *default-logging
