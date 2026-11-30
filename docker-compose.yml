@@ -123,8 +123,8 @@ services:
       start_period: 30s
 
   quant_ui:
-    # F14 Market Panic Guardrail & HintScores/DevilsAdvocate UI (2026-11-28)
-    image: xiz001/quant_ui:f14-advocate-20261128
+    # Institutions column + Smart Money tab (2026-11-30), on top of the F15 News Linkage UI upgrades
+    image: xiz001/quant_ui:institutions-20261130
     container_name: quant_ui
     restart: always
     logging: *default-logging
