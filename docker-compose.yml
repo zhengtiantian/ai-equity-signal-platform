@@ -124,7 +124,7 @@ services:
 
   quant_ui:
     # Institutions column + Smart Money tab (2026-11-30), on top of the F15 News Linkage UI upgrades
-    image: xiz001/quant_ui:institutions-20261130
+    image: xiz001/quant_ui:2c04022
     container_name: quant_ui
     restart: always
     logging: *default-logging
