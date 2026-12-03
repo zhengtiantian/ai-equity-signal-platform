@@ -123,8 +123,8 @@ services:
       start_period: 30s
 
   quant_ui:
-    # Holdings Change column: day + week (vs last Friday's after-hours close) (2026-12-03); on top of Global markets 4 per row
-    image: xiz001/quant_ui:weekchange-20261203
+    # Holdings Value / shares: total cost line (2026-12-03); on top of the Change column with day + week lines
+    image: xiz001/quant_ui:costline-20261203
     container_name: quant_ui
     restart: always
     logging: *default-logging
