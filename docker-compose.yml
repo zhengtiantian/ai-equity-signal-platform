@@ -124,7 +124,7 @@ services:
 
   quant_ui:
     # Holdings Change column: day + week (vs last Friday's after-hours close) (2026-12-03); on top of Global markets 4 per row
-    image: xiz001/quant_ui:weekchange-20261203
+    image: xiz001/quant_ui:d25550c
     container_name: quant_ui
     restart: always
     logging: *default-logging
