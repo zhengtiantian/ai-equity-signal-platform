@@ -124,7 +124,7 @@ services:
 
   quant_ui:
     # Holdings Value / shares: total cost line (2026-12-03); on top of the Change column with day + week lines
-    image: xiz001/quant_ui:costline-20261203
+    image: xiz001/quant_ui:db85cbd
     container_name: quant_ui
     restart: always
     logging: *default-logging
