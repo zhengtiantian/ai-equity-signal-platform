@@ -124,7 +124,7 @@ services:
 
   quant_ui:
     # Holdings: Realised + dividends card removed (2026-12-04); on top of the day volume across sessions
-    image: xiz001/quant_ui:norealised-20261204
+    image: xiz001/quant_ui:5e39698
     container_name: quant_ui
     restart: always
     logging: *default-logging
