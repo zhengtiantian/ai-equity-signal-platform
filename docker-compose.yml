@@ -123,8 +123,8 @@ services:
       start_period: 30s
 
   quant_ui:
-    # Volume column: the day from 04:00 ET pre-market through 20:00 after hours (2026-12-04); on top of the cost line
-    image: xiz001/quant_ui:sessionvol-20261204
+    # Holdings: Realised + dividends card removed (2026-12-04); on top of the day volume across sessions
+    image: xiz001/quant_ui:norealised-20261204
     container_name: quant_ui
     restart: always
     logging: *default-logging
