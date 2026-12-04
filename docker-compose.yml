@@ -124,7 +124,7 @@ services:
 
   quant_ui:
     # Volume column: the day from 04:00 ET pre-market through 20:00 after hours (2026-12-04); on top of the cost line
-    image: xiz001/quant_ui:sessionvol-20261204
+    image: xiz001/quant_ui:a7fb8cf
     container_name: quant_ui
     restart: always
     logging: *default-logging
