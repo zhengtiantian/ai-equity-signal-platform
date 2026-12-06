@@ -123,8 +123,8 @@ services:
       start_period: 30s
 
   quant_ui:
-    # Holdings: Realised + dividends card removed (2026-12-04); on top of the day volume across sessions
-    image: xiz001/quant_ui:norealised-20261204
+    # Holdings: the overnight session of US 23-hour trading (2026-12-06), built from the working tree
+    image: xiz001/quant_ui:overnight-20261206
     container_name: quant_ui
     restart: always
     logging: *default-logging
