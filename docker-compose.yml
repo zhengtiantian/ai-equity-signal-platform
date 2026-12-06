@@ -124,7 +124,7 @@ services:
 
   quant_ui:
     # Holdings: the overnight session of US 23-hour trading (2026-12-06), built from the working tree
-    image: xiz001/quant_ui:overnight-20261206
+    image: xiz001/quant_ui:34c7622
     container_name: quant_ui
     restart: always
     logging: *default-logging
