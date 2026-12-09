@@ -35,6 +35,12 @@ services:
       - "37018:27017"
     volumes:
       - /Volumes/Data4T/docker-volumes/mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     networks:
       - project-net
 
@@ -56,6 +62,12 @@ services:
       - "26334:6334"   # gRPC
     volumes:
       - /Volumes/Data4T/docker-volumes/qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/6333 && printf 'GET /readyz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '200' <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     networks:
       - project-net
 
@@ -72,7 +84,7 @@ services:
     # run here without it: re-import the quant realm from quant-realm.json, then start.
     # kc.sh import does not resolve ${...} placeholders (it stored the literal string as the
     # quant-ai secret, 2026-11-02), so the secret is substituted into a copy in /tmp first.
-    entrypoint: ["/bin/sh", "-c", "mkdir -p /tmp/kc-import && sed \"s|\\$${QUANT_AI_CLIENT_SECRET}|$$QUANT_AI_CLIENT_SECRET|\" /opt/keycloak/data/realm-src/quant-realm.json > /tmp/kc-import/quant-realm.json && /opt/keycloak/bin/kc.sh import --dir /tmp/kc-import --override true && exec /opt/keycloak/bin/kc.sh start-dev"]
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /tmp/kc-import && sed -e \"s|\\$${QUANT_AI_CLIENT_SECRET}|$$QUANT_AI_CLIENT_SECRET|g\" -e \"s|\\$${QUANT_API_CLIENT_SECRET}|$$QUANT_API_CLIENT_SECRET|g\" -e \"s|\\$${KEYCLOAK_DEMO_ADMIN_PASSWORD}|$$KEYCLOAK_DEMO_ADMIN_PASSWORD|g\" -e \"s|\\$${KEYCLOAK_DEMO_USER_PASSWORD}|$$KEYCLOAK_DEMO_USER_PASSWORD|g\" /opt/keycloak/data/realm-src/quant-realm.json > /tmp/kc-import/quant-realm.json && /opt/keycloak/bin/kc.sh import --dir /tmp/kc-import --override true && exec /opt/keycloak/bin/kc.sh start-dev"]
     ports:
       - "18082:8080"
     environment:
@@ -86,10 +98,20 @@ services:
       # without it every re-import generated a new random secret and quant_ai's copy stopped
       # working at each restart (MCP calls to quant_api got 401). Same value as quant_ai/.env.
       - QUANT_AI_CLIENT_SECRET=${QUANT_AI_CLIENT_SECRET:?set QUANT_AI_CLIENT_SECRET in quant_docker/.env}
+      - QUANT_API_CLIENT_SECRET=${QUANT_API_CLIENT_SECRET:-api-secret-123}
+      - KEYCLOAK_DEMO_ADMIN_PASSWORD=${KEYCLOAK_DEMO_ADMIN_PASSWORD:-admin}
+      - KEYCLOAK_DEMO_USER_PASSWORD=${KEYCLOAK_DEMO_USER_PASSWORD:-user}
     volumes:
       - ../quant_keycloak/quant-realm.json:/opt/keycloak/data/realm-src/quant-realm.json:ro
     depends_on:
-      - airflow-postgres
+      airflow-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /realms/quant/.well-known/openid-configuration HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '200' <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - project-net
 
@@ -97,22 +119,17 @@ services:
   # 3. Quant platform
   # ======================================================
   quant_api:
-    # Locally built, not in the registry: CI tags by commit sha and this fix
-    # (e9938cc) had not been built when it was deployed. Replace with the CI tag
-    # once it exists -- see the note in PROJECT_PLAN.
-    image: xiz001/quant_api:4ab887d
+    image: xiz001/quant_api:slim-20261205
     container_name: quant_api
     restart: always
     logging: *default-logging
     ports:
       - "18081:8081"
-    environment:
-      # Live quotes for the holdings page (P.1). Optional: unset falls back to the last
-      # daily close from stock_prices_history rather than failing the page.
-      FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
     depends_on:
-      - mongodb
-      - keycloak
+      mongodb:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
     networks:
       - project-net
     healthcheck:
@@ -123,7 +140,6 @@ services:
       start_period: 30s
 
   quant_ui:
-    # Holdings: the overnight session of US 23-hour trading (2026-12-06), built from the working tree
     image: xiz001/quant_ui:overnight-20261206
     container_name: quant_ui
     restart: always
@@ -131,7 +147,8 @@ services:
     ports:
       - "18080:80"
     depends_on:
-      - quant_api
+      quant_api:
+        condition: service_healthy
     networks:
       - project-net
     healthcheck:
@@ -142,28 +159,7 @@ services:
       start_period: 30s
 
   # ======================================================
-  # 4. MLflow experiment tracking
-  # ======================================================
-  mlflow:
-    image: ghcr.io/mlflow/mlflow:v2.19.0
-    container_name: mlflow
-    restart: always   # part of core.sh: the daily pipeline needs it (2026-10-22)
-    logging: *default-logging
-    ports:
-      - "15050:5000"
-    command: >
-      mlflow server
-      --backend-store-uri sqlite:////mlflow/mlruns.db
-      --artifacts-destination /mlflow/artifacts
-      --host 0.0.0.0
-      --port 5000
-    volumes:
-      - /Volumes/Data4T/docker-volumes/mlflow_data:/mlflow
-    networks:
-      - project-net
-
-  # ======================================================
-  # 5. quant_ai — RAG + agent service. RUNS AS HOST PROCESS on :18000
+  # 4. quant_ai — RAG + agent service. RUNS AS HOST PROCESS on :18000
   # (launchd com.quant.ai): under the VPN, containers cannot reach the host's
   # LM Studio at all (host.docker.internal/LAN both unroutable), so the
   # containerised copy can never serve LLM traffic. profiles: ["disabled"]
@@ -194,54 +190,13 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      - quant_api
+      quant_api:
+        condition: service_healthy
     networks:
       - project-net
 
   # ======================================================
-  # 6. Kafka message queue
-  # ======================================================
-  kafka:
-    image: apache/kafka:3.7.0
-    container_name: kafka
-    restart: always   # quant_api does not start without kafka (2026-10-22)
-    logging: *default-logging
-    environment:
-      - KAFKA_NODE_ID=0
-      - KAFKA_PROCESS_ROLES=controller,broker
-      - KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093
-      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
-      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-      - KAFKA_CONTROLLER_QUORUM_VOTERS=0@kafka:9093
-      - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
-      - KAFKA_AUTO_CREATE_TOPICS_ENABLE=true
-      - KAFKA_NUM_PARTITIONS=4
-      - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
-      - KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1
-      - KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1
-      - CLUSTER_ID=MkU3OEVBNTcwNTJENDM2Qg
-    volumes:
-      - /Volumes/Data4T/docker-volumes/kafka_data:/var/lib/kafka/data
-    networks:
-      - project-net
-
-  kafka-ui:
-    image: provectuslabs/kafka-ui:latest
-    container_name: kafka-ui
-    restart: unless-stopped   # stays stopped after core.sh stops it (2026-10-22)
-    logging: *default-logging
-    ports:
-      - "15070:8080"
-    environment:
-      - KAFKA_CLUSTERS_0_NAME=quant
-      - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka:9092
-    depends_on:
-      - kafka
-    networks:
-      - project-net
-
-  # ======================================================
-  # 7. Airflow task scheduling
+  # 5. Airflow task scheduling
   # ======================================================
   airflow-postgres:
     image: postgres:15-alpine
@@ -256,6 +211,12 @@ services:
       - "25432:5432"
     volumes:
       - /Volumes/Data4T/docker-volumes/airflow_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     networks:
       - project-net
 
@@ -281,7 +242,8 @@ services:
       - ../quant_data/airflow/dags:/opt/airflow/dags
       - /Volumes/Data4T/docker-volumes/airflow_logs:/opt/airflow/logs
     depends_on:
-      - airflow-postgres
+      airflow-postgres:
+        condition: service_healthy
     networks:
       - project-net
 
@@ -300,7 +262,8 @@ services:
       - ../quant_data/airflow/dags:/opt/airflow/dags
       - /Volumes/Data4T/docker-volumes/airflow_logs:/opt/airflow/logs
     depends_on:
-      - airflow-postgres
+      airflow-postgres:
+        condition: service_healthy
     networks:
       - project-net
 

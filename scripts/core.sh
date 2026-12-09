@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 # Start the platform's always-on core and stop everything else.
 #
-#   login chain : mongodb, keycloak, kafka, quant_api, quant_ui
-#                 (quant_api does not start without kafka: "No resolvable bootstrap urls")
+#   login chain : mongodb, keycloak, quant_api, quant_ui
 #   data pipeline: airflow-postgres (the host Airflow scheduler's metadata DB), qdrant (news
-#                 vectors), mlflow (weekly training); keycloak also keeps its database in airflow-postgres
+#                 vectors); keycloak also keeps its database in airflow-postgres
 #
 # The Airflow scheduler itself runs on the host (launchd com.quant.airflow-scheduler) and
 # crash-loops while airflow-postgres is down, so the daily pipeline needs this core running.
 # The portfolio, global markets and daily briefs run in quant_ai on the host without Docker.
-# Not started: kafka-ui, airflow-webserver, and the reference-only quant-ai container (it runs
+# Not started: airflow-webserver, and the reference-only quant-ai container (it runs
 # on the host). quant_data has no container: its code runs under the host scheduler. Start the full platform with: docker compose up -d
 set -euo pipefail
 cd "$(dirname "$0")/.."          # the repo root, where docker-compose.yml is
@@ -20,7 +19,7 @@ if [ ! -d /Volumes/Data4T/docker-volumes ]; then
   exit 1
 fi
 
-CORE=(mongodb keycloak kafka quant_api quant_ui airflow-postgres qdrant mlflow)
+CORE=(mongodb keycloak quant_api quant_ui airflow-postgres qdrant)
 others=$(docker compose config --services | grep -vxF -f <(printf '%s\n' "${CORE[@]}") || true)
 if [ -n "$others" ]; then
   # Containers created before the compose change may still carry "always", which Docker
@@ -42,4 +41,4 @@ for _ in $(seq 1 60); do
   sleep 3
 done
 docker compose restart quant_ui >/dev/null
-echo "core up: quant_ui http://localhost:18080 · Airflow metadata DB 127.0.0.1:25432 · qdrant 26333 · mlflow 15050"
+echo "core up: quant_ui http://localhost:18080 · Airflow metadata DB 127.0.0.1:25432 · qdrant 26333"
