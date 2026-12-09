@@ -75,7 +75,7 @@ services:
   # 2. Keycloak identity and access management
   # ======================================================
   keycloak:
-    image: xiz001/quant_keycloak:d833690
+    image: xiz001/quant_keycloak:98544a6
     container_name: quant_keycloak
     restart: always
     logging: *default-logging
